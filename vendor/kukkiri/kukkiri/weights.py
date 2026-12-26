@@ -1,0 +1,303 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import urllib.request
+from pathlib import Path
+
+VERSION = "v4"
+BASE = "https://huggingface.co/treehog/kukkiri/resolve/main"
+BASE_URL: str | None = f"{BASE}/{VERSION}"
+RELEASES = {
+    "v4": ("seg_medium", {
+        "detector.safetensors": ("detector.safetensors", 141176868, "43a37ca65c3d6a6d8cca9c2feb8e5621b908bb085a718208f790a62ccb821327"),
+        "detector.json": ("detector.json", 2326, "c9367acbefd8df6a6e526e4f84f920e1eb0a0f3c091436474533131bb85a4429"),
+        "restorer.safetensors": ("restorer.safetensors", 39085084, "c7480977eb35246682fe6256959f7afe79f6db1f17ae8f6c2c16488a5fc6f766"),
+        "detector-b32-fp16.onnx": ("export_b32_fp16/rfdetr-seg-medium.h16.onnx", 65103632, "a9371a3a7899cc22e6be127cb1fb7b61e7cc79e2eeb5523a3eb13afbd2c107e0"),
+        "detector-restore.safetensors": ("restore/detector.safetensors", 141176868, "97a73959ace88973a9eb4a1bf7aab931ef3c8ce9671b979597521dd4986f5340"),
+        "detector-restore.json": ("restore/detector.json", 2326, "4b6536e9df401d62b49b0df81a803ad5e74ad29e7294ea3c83de2a156d0d85f4"),
+        "detector-restore-b32-fp16.onnx": ("restore/export_b32_fp16/rfdetr-seg-medium.h16.onnx", 65103632, "a4dfc5adfce2a720d8da5bbcfb1d8c05f7ffdde8a2c119cad2fe05e492cdaa77"),
+    }),
+    "ltx-v1": ("seg_medium", {
+        "detector.safetensors": ("detector.safetensors", 141176868, "43a37ca65c3d6a6d8cca9c2feb8e5621b908bb085a718208f790a62ccb821327"),
+        "detector.json": ("detector.json", 2326, "c9367acbefd8df6a6e526e4f84f920e1eb0a0f3c091436474533131bb85a4429"),
+        "restorer.safetensors": ("restorer.safetensors", 39085084, "c7480977eb35246682fe6256959f7afe79f6db1f17ae8f6c2c16488a5fc6f766"),
+        "transformer.safetensors": ("ltx-transformer.safetensors", 13364075432, "9712079e1b0ee20a9a47efbd0278cc4fb0eb7b88f9571e9d4d9fdfec70ccc94e"),
+        "vae.safetensors": ("ltx-vae.safetensors", 1452269922, "685b06ee3d9b2039647698fc4ea33175112462fc374e2777312c907897dfce8d"),
+        "prompt.safetensors": ("ltx-prompt.safetensors", 8388704, "46f8652e075d12b501f6a21bda80e373dd956aa0f1ce897ca0c82ff7b21af511"),
+        "detector-b32-fp16.onnx": ("export_b32_fp16/rfdetr-seg-medium.h16.onnx", 65103632, "a9371a3a7899cc22e6be127cb1fb7b61e7cc79e2eeb5523a3eb13afbd2c107e0"),
+        "detector-restore.safetensors": ("restore/detector.safetensors", 141176868, "97a73959ace88973a9eb4a1bf7aab931ef3c8ce9671b979597521dd4986f5340"),
+        "detector-restore.json": ("restore/detector.json", 2326, "4b6536e9df401d62b49b0df81a803ad5e74ad29e7294ea3c83de2a156d0d85f4"),
+        "detector-restore-b32-fp16.onnx": ("restore/export_b32_fp16/rfdetr-seg-medium.h16.onnx", 65103632, "a4dfc5adfce2a720d8da5bbcfb1d8c05f7ffdde8a2c119cad2fe05e492cdaa77"),
+    }),
+    "v3": ("seg_small", {
+        "detector.safetensors": ("detector.safetensors", 135624836, "fbdd397d840844568c3a566c27ecda2ea5ad820bd9668bf6a6d73e3ef6982b31"),
+        "detector.json": ("detector.json", 2323, "4515f9d18d358b3069b46f4a8b47e2162e4d2d278a577b06010cc17ce643852e"),
+        "restorer.safetensors": ("restorer.safetensors", 39085084, "c7480977eb35246682fe6256959f7afe79f6db1f17ae8f6c2c16488a5fc6f766"),
+        "detector-b32-fp16.onnx": ("export_b32_fp16/rfdetr-seg-small.h16.onnx", 63087963, "d224477c56d52d4b71d598ed408d5cc7fb04cf915480115356c7f0037ca9268a"),
+    }),
+}
+VR_VERSION = "vr-v1"
+RELEASES[VR_VERSION] = ("seg_medium", {
+    "detector.safetensors": ("detector.safetensors", 143142972, "e82394f9f8d0bf2acc412379e060c28da96cbcb40d4f31855ab77171ae20c769"),
+    "detector.json": ("detector.json", 2326, "d1ab8ba5c3449f0f6317aca9e316d7e33cc012fd81ece2e0664a8741a560dcf9"),
+    "detector-b32-fp16.onnx": ("export_b32_fp16/rfdetr-seg-medium.h16.onnx", 66250578, "e1e3bffbfa80190c651e75dd52b38b86a901891ee77ca23e044190f55d89a8fe"),
+})
+MODELS = [f"kiyo-{v}" for v in RELEASES if v != VR_VERSION]
+
+
+def version_of(model: str | None) -> str:
+    v = (model or f"kiyo-{VERSION}").removeprefix("kiyo-")
+    if v not in RELEASES or v == VR_VERSION:
+        raise ValueError(f"unknown model {model!r}; choose one of {', '.join(MODELS)}")
+    return v
+
+
+def pending_bytes(version: str = VERSION, dest: Path | None = None) -> int:
+    return sum(size for local, size, _ in RELEASES[version][1].values()
+               if dest is None or not (Path(dest) / local).is_file() or (Path(dest) / local).stat().st_size != size
+               if NEEDS_ONNX or not local.endswith(".onnx"))
+
+
+def download_size(version: str = VERSION, dest: Path | None = None) -> str:
+    n = pending_bytes(version, dest)
+    return f"{n / 1e9:.0f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+
+
+def is_ltx(version: str) -> bool:
+    return version.startswith("ltx-")
+
+
+def detector_size(version: str = VERSION) -> str:
+    return RELEASES[version][0]
+
+
+def files(version: str = VERSION) -> dict:
+    return {f"kiyo-{version}-{k}": v for k, v in RELEASES[version][1].items()}
+
+
+def onnx_name(version: str = VERSION) -> str:
+    return RELEASES[version][1]["detector-b32-fp16.onnx"][0]
+
+
+NEEDS_ONNX = sys.platform != "darwin"
+ONNX = onnx_name()
+FILES = files()
+
+
+def default_dir(version: str = VERSION) -> Path:
+    if os.environ.get("KUKKIRI_WEIGHTS"):
+        return Path(os.environ["KUKKIRI_WEIGHTS"])
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    per_user = base / "kukkiri" / "weights" / version
+    root = os.environ.get("KUKKIRI_WEIGHTS_ROOT")
+    if root and not (per_user.is_dir() and any(per_user.iterdir())):
+        return Path(root) / version
+    return per_user
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def verify(dest: Path, version: str = VERSION) -> list[str]:
+    bad = []
+    for name, (local, size, sha) in files(version).items():
+        if local.endswith(".onnx") and not NEEDS_ONNX:
+            continue
+        p = Path(dest) / local
+        if not p.is_file() or p.stat().st_size != size or _sha256(p) != sha:
+            bad.append(name)
+    return bad
+
+
+RETRIES = 10
+READ_TIMEOUT_S = 60
+
+
+def _fetch(url: str, part: Path, size: int, log, retries: int = RETRIES, wait_s: float = 5.0):
+    import http.client
+    import time
+    import urllib.error
+
+    h, got = hashlib.sha256(), 0
+    if part.exists() and part.stat().st_size <= size:
+        if part.stat().st_size:
+            log(f"continuing from {part.stat().st_size / 1e6:.0f} MB (checking what is there first)")
+        with open(part, "rb") as f:
+            for block in iter(lambda: f.read(1 << 24), b""):
+                h.update(block)
+                got += len(block)
+    else:
+        part.unlink(missing_ok=True)
+    failures = 0
+    while got < size:
+        req = urllib.request.Request(url, headers={"Range": f"bytes={got}-"} if got else {})
+        try:
+            with urllib.request.urlopen(req, timeout=READ_TIMEOUT_S) as r:
+                if got and r.status != 206:
+                    h, got = hashlib.sha256(), 0
+                with open(part, "ab" if got else "wb") as f:
+                    for block in iter(lambda: r.read(1 << 20), b""):
+                        f.write(block)
+                        h.update(block)
+                        got += len(block)
+                        failures = 0
+                        print(f"\rdownload: {100 * got / size:5.1f}%", end="", file=sys.stderr, flush=True)
+            if got < size:
+                raise ConnectionError("the connection closed early")
+        except (OSError, urllib.error.URLError, ConnectionError, http.client.HTTPException) as e:
+            if isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code not in (408, 429):
+                raise RuntimeError(f"the download location refused {url.rsplit('/', 1)[-1]} (HTTP {e.code})") from e
+            failures += 1
+            if failures > retries:
+                raise RuntimeError(f"the download stopped at {got / 1e9:.1f} of {size / 1e9:.1f} GB ({e}). Run it again "
+                                   "to continue from there") from e
+            log(f"\nconnection lost at {got / 1e9:.2f} of {size / 1e9:.2f} GB ({e}); continuing in {wait_s:.0f} s "
+                f"(try {failures} of {retries})")
+            time.sleep(wait_s)
+    return h, got
+
+
+def download(dest: Path, base_url: str | None = None, log=print, version: str = VERSION) -> None:
+    base = (base_url or f"{BASE}/{version}").rstrip("/")
+    if not base:
+        raise RuntimeError("no download location; pass it with --base-url")
+    dest = Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    todo = verify(dest, version)
+    table = files(version)
+    for name in todo:
+        local, size, sha = table[name]
+        if local.endswith(".onnx"):
+            _drop_stale_derived((dest / local).parent.parent)
+        part = dest / f"{local}.part"
+        part.parent.mkdir(parents=True, exist_ok=True)
+        log(f"downloading {name} ({size / 1e6:.0f} MB)")
+        h, got = _fetch(f"{base}/{name}", part, size, log)
+        print(file=sys.stderr)
+        if got != size or h.hexdigest() != sha:
+            part.unlink(missing_ok=True)
+            raise RuntimeError(f"{name}: download does not match the release (size {got}, sha256 {h.hexdigest()})")
+        part.replace(dest / local)
+    if todo and base.endswith(f"/{version}"):
+        try:
+            urllib.request.urlopen(f"{base[: -len(version) - 1]}/config.json", timeout=10).close()
+        except OSError:
+            pass
+    log(f"weights kiyo-{version} ready in {dest}")
+
+
+def missing(weights_dir: Path, version: str = VERSION) -> list[str]:
+    d = Path(weights_dir)
+    out = []
+    release = (d / "detector.safetensors").is_file() and (d / "detector.json").is_file()
+    if release and NEEDS_ONNX and not (d / onnx_name(version)).is_file():
+        out.append("detector")
+    elif not ((d / "detector.pth").is_file() or release):
+        out.append("detector")
+    if release and any(not (d / local).is_file() for local, _, _ in RELEASES.get(version, ("", {}))[1].values()
+                       if local.startswith(f"{RESTORE_DIR}/") and (NEEDS_ONNX or not local.endswith(".onnx"))):
+        out += [] if "detector" in out else ["detector"]
+    if not ((d / "primary.pth").is_file() or (d / "restorer.safetensors").is_file()):
+        out.append("restorer")
+    if is_ltx(version) and not all(p.is_file() for p in ltx_paths(d)):
+        out.append("ltx")
+    return out
+
+
+STAMP = "detector.sha256"
+
+
+def _drop_stale_derived(d: Path) -> None:
+    src = d / "detector.safetensors"
+    if not src.is_file():
+        return
+    digest = _sha256(src)
+    stamp = d / STAMP
+    if stamp.is_file() and stamp.read_text().strip() == digest:
+        return
+    import shutil
+
+    (d / "detector.pth").unlink(missing_ok=True)
+    for exp in d.glob("export_b*"):
+        shutil.rmtree(exp, ignore_errors=True)
+    stamp.write_text(digest + "\n")
+
+
+def detector_checkpoint(weights_dir: Path) -> Path:
+    d = Path(weights_dir)
+    _drop_stale_derived(d)
+    ckpt = d / "detector.pth"
+    if not ckpt.is_file():
+        import torch
+        from safetensors.torch import load_file
+
+        meta = json.loads((d / "detector.json").read_text())
+        tmp = d / "detector.pth.part"
+        torch.save({"model": load_file(str(d / "detector.safetensors")), **meta}, tmp)
+        tmp.replace(ckpt)
+    return ckpt
+
+
+RESTORE_DIR = "restore"
+
+
+def restore_detector_dir(weights_dir: Path) -> Path:
+    r = Path(weights_dir) / RESTORE_DIR
+    return r if (r / "detector.safetensors").is_file() or (r / "detector.pth").is_file() else Path(weights_dir)
+
+
+def vr_dir(weights_dir: Path) -> Path:
+    return Path(weights_dir) / "vr"
+
+
+def vr_missing(weights_dir: Path) -> bool:
+    d = vr_dir(weights_dir)
+    return not all((d / local).is_file() for local, _, _ in RELEASES[VR_VERSION][1].values())
+
+
+LTX_FILES = ("ltx-transformer.safetensors", "ltx-vae.safetensors", "ltx-prompt.safetensors")
+
+
+LORA_FILE = "ltx-lora.safetensors"
+LORAS = {"ltx-v1": (1308756832, "806ea78fcfdd09db0623f5f8f009606be472cb383c51359aa7d732308c3b10ce")}
+
+
+def lora_path(weights_dir: Path) -> Path:
+    return Path(weights_dir) / LORA_FILE
+
+
+def fetch_lora(weights_dir: Path, version: str, log=print) -> Path:
+    size, sha = LORAS[version]
+    dest = lora_path(weights_dir)
+    if dest.is_file() and dest.stat().st_size == size:
+        return dest
+    part = dest.with_name(f"{LORA_FILE}.part")
+    log(f"downloading the kiyo-ltx adapter for --ltx-strength ({size / 1e9:.1f} GB, once)")
+    h, got = _fetch(f"{BASE}/{version}/kiyo-{version}-lora.safetensors", part, size, log)
+    print(file=sys.stderr)
+    if got != size or h.hexdigest() != sha:
+        part.unlink(missing_ok=True)
+        raise RuntimeError(f"kiyo-{version}-lora.safetensors: download does not match the release")
+    part.replace(dest)
+    return dest
+
+
+def ltx_paths(weights_dir: Path) -> tuple[Path, Path, Path]:
+    d = Path(weights_dir)
+    return tuple(d / n for n in LTX_FILES)
+
+
+def restorer_weights(weights_dir: Path) -> Path:
+    d = Path(weights_dir)
+    return d / "primary.pth" if (d / "primary.pth").is_file() else d / "restorer.safetensors"

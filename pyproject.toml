@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "videosvc"
+version = "0.1.0"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = ["fastapi", "uvicorn", "psycopg[binary]>=3.2"]
+
+[dependency-groups]
+dev = ["pytest", "httpx"]  # production installs use --no-dev
+
+[tool.setuptools]
+packages = ["videosvc"]
+package-data = { videosvc = ["migrations/*.sql", "static/**/*"] }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

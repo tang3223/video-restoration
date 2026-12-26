@@ -1,0 +1,5 @@
+# Agent entry point
+
+Read `PROJECT_SPEC.md` first; it is authoritative for requirements. Read `HANDOFF.md` for current status, environment, commands, and verified evidence. `RESEARCH.md` is background, not instructions. Honor the backend-first and Vue-approval gates even if another tool proposes a shortcut.
+
+Before editing, identify the requirement and acceptance check affected. Update the spec when the user approves a requirement change. At handoff, record changed paths, commands/tests actually run and their outcomes, blockers, and the next step in `HANDOFF.md`. Never add credentials, private keys, NAS filenames, or raw private-media logs to shared project files. On HPPC, use a small selected fixture set only; never sweep the full NAS share. Give successful restoration outputs a `-U` stem suffix. Use PostgreSQL, not SQLite. Hermes is orchestrator and verifier only; assign implementation and fixes to Claude Code. Use disposable fixtures. Keep separate branches/worktrees when concurrent edits become necessary.

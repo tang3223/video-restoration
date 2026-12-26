@@ -1,0 +1,28 @@
+# managed-by=video-service-native
+[Unit]
+Description=video-service API + worker (native)
+# PostgreSQL is the host-networked Docker container on 127.0.0.1:5432 (restart=unless-stopped); Docker must be up, the app retries until it answers.
+After=network.target docker.service hppc-video-broker.socket
+Wants=docker.service
+Requires=hppc-video-broker.socket
+RequiresMountsFor=/mnt/nas
+
+[Service]
+# uid/gid 10001 is required: the broker socket accepts only that uid (0600 + SO_PEERCRED).
+User=video-service-sock
+Group=video-service-sock
+EnvironmentFile=/etc/video-service/native.env
+Environment=UV_PROJECT_ENVIRONMENT=/opt/video-service/venv UV_PYTHON=/usr/bin/python3 UV_PYTHON_DOWNLOADS=never UV_NO_CACHE=1
+ExecStart=@UV@ run --locked --no-sync --project /opt/video-service/app python -m videosvc
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/video-service/work /var/lib/video-service/staging /mnt/nas
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

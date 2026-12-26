@@ -1,0 +1,15 @@
+[Unit]
+Description=video-service GPU broker (one request)
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/hppc-video-broker serve
+# Host-local GPU service account: VS_GPU_USER=<name> (root-only file, see deploy/hppc/README.md).
+EnvironmentFile=/etc/video-service/gpu.env
+Environment=VS_BROKER_CLIENT_UID=10001
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# On stop only the broker gets SIGTERM; it forwards it to the wrapper, whose trap recovers Qwen. Never SIGKILL early.
+KillMode=mixed
+TimeoutStopSec=360

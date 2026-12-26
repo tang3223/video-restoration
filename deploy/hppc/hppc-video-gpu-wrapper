@@ -1,0 +1,185 @@
+#!/bin/bash
+set -eu
+# Host-local GPU service account: root-only env file, never in this repo (deploy/hppc/README.md).
+gpu_env=${VS_GPU_ENV:-/etc/video-service/gpu.env}
+[[ -r $gpu_env ]] || { echo "Missing $gpu_env" >&2; exit 1; }
+. "$gpu_env"
+: "${VS_GPU_USER:?VS_GPU_USER is not set in $gpu_env}"
+home=/home/$VS_GPU_USER
+job=${0##*/}
+case "$job" in
+  kukkiri)
+    [[ ${1:-} != restore ]] || shift
+    if [[ ${1:-} == scan-share ]]; then
+      shift
+      if [[ ${1:-} == --help || ${1:-} == -h ]]; then echo 'Usage: sudo kukkiri scan-share'; exit 0; fi
+      [[ $# -eq 0 ]] || { echo 'Usage: sudo kukkiri scan-share' >&2; exit 2; }
+      backend=("$home/.local/venvs/kukkiri/bin/python" /usr/local/libexec/kukkiri-scan-share.py)
+    else
+      backend=("$home/.local/venvs/kukkiri/bin/kukkiri" restore)
+      if [[ ${1:-} == --help || ${1:-} == -h ]]; then exec "${backend[@]}" --help; fi
+      [[ $# -gt 0 ]] || { echo 'Usage: sudo kukkiri [restore] INPUT [options]' >&2; exit 2; }
+    fi
+    ;;
+  video-upscale)
+    mode=2x  # legacy operator mode: one RealESRGAN_x2plus pass; `--1080p INPUT` (broker only) plans R4a passes below
+    if [[ $# -eq 2 && $1 == --1080p ]]; then mode=1080p; shift; fi
+    if [[ $# -ne 1 || ${1:-} == --help || ${1:-} == -h ]]; then
+      echo 'Usage: sudo video-upscale [--1080p] INPUT.mp4 (CUDA trtvideo; 2×, or --1080p: lowest integer scale reaching 1080p; new folder under ~/video-output)' >&2
+      [[ $# -eq 1 && ( $1 == --help || $1 == -h ) ]] && exit 0
+      exit 2
+    fi
+    input=$(realpath -e -- "$1")
+    [[ -f $input ]] || { echo 'Input is not a regular video file.' >&2; exit 2; }
+    ;;
+  video-both)  # broker only: kukkiri restore THEN trtvideo integer-scale upscale under ONE lock / Qwen stop / Qwen restart
+    [[ $# -eq 1 && ${1:-} != --help && ${1:-} != -h ]] || { echo 'Usage: sudo video-both INPUT.mp4 (restore, then trtvideo integer-scale upscale to at least 1080p)' >&2; [[ ${1:-} == --help || ${1:-} == -h ]] && exit 0; exit 2; }
+    input=$(realpath -e -- "$1")
+    [[ -f $input ]] || { echo 'Input is not a regular video file.' >&2; exit 2; }
+    restore_backend=("$home/.local/venvs/kukkiri/bin/kukkiri" restore)
+    ;;
+  scan-share)
+    backend=("$home/.local/venvs/kukkiri/bin/python" /usr/local/libexec/kukkiri-scan-share.py)
+    if [[ ${1:-} == --help || ${1:-} == -h ]]; then echo "Usage: sudo kukkiri scan-share"; exit 0; fi
+    [[ $# -eq 0 ]] || { echo "Usage: sudo kukkiri scan-share" >&2; exit 2; }
+    ;;
+  *) exit 2 ;;
+esac
+[[ $EUID -eq 0 ]] || { echo "Run $job with sudo on HPPC." >&2; exit 1; }
+trt=$home/trtvideo/.venv/bin  # native TensorRT (no Docker: children stay in our process group for broker pause/resume)
+weights=$home/Real-ESRGAN/weights
+engines=$home/trt-engines  # <model>/<pass input W>x<H>/model.engine, built on demand inside the lock
+probe_dims() {  # sets $w $h of file $1; exits 2 when unreadable
+  local dims
+  # Probe before the lock/GPU: unprivileged, local mov input only, no dref following. Root only parses "W,H" digits.
+  dims=$(timeout 120 runuser -u "$VS_GPU_USER" -- /usr/bin/ffprobe -v error -protocol_whitelist file -f mov -enable_drefs 0 \
+    -select_streams v:0 -show_entries stream=width,height -of csv=p=0 -i "$1" </dev/null 2>/dev/null) || dims=
+  [[ $dims =~ ^([0-9]{1,5}),([0-9]{1,5})$ ]] || { echo 'Cannot read source dimensions; not upscaling.' >&2; exit 2; }
+  w=$((10#${BASH_REMATCH[1]})); h=$((10#${BASH_REMATCH[2]}))
+  (( w > 0 && h > 0 )) || { echo 'Invalid source dimensions; not upscaling.' >&2; exit 2; }
+}
+plan_for() {  # sets $w $h and $plan (space-separated pass scales, R4a) for file $1; exits 2 when none exists
+  probe_dims "$1"
+  (( h < 1080 )) || { echo "Source is ${h}p; already 1080p or taller, upscale not needed." >&2; exit 2; }
+  # R4a: greedy lowest integer scale reaching 1080p: 2× if that suffices, else 4×, chained (240p -> "4 2").
+  plan=$(python3 -I -c '
+import sys
+cur, out = int(sys.argv[2]), []
+while cur < 1080:
+    s = 2 if 2 * cur >= 1080 else 4
+    out.append(s)
+    cur *= s
+print(*out)' "$w" "$h") && [[ $plan =~ ^[24]( [24]){0,5}$ ]] || { echo "No upscale plan for ${w}x${h}; not upscaling." >&2; exit 2; }
+}
+if [[ $job == video-upscale && $mode == 1080p ]]; then
+  plan_for "$input"
+elif [[ $job == video-upscale ]]; then
+  probe_dims "$input"; plan=2  # legacy operator 2×; the engine is per input size, so dimensions are still needed
+elif [[ $job == video-both ]]; then
+  plan_for "$input"  # fail fast (no lock, no GPU) on sources that are already 1080p or cannot be planned
+fi
+# Keep both video launchers mutually exclusive through the Qwen restart.
+exec 9>/run/lock/kukkiri-hyperqwen.lock
+flock -n 9 || { echo 'Another managed video GPU job is running.' >&2; exit 1; }
+restore_qwen() {
+  local rc=$?
+  trap - EXIT
+  [[ -z ${building:-} ]] || runuser -u "$VS_GPU_USER" -- rm -f -- "$building/model.engine" 9>&-  # never cache a partial engine
+  [[ -z ${work:-} ]] || runuser -u "$VS_GPU_USER" -- rm -rf -- "$work" 9>&-  # pass intermediates, success or failure
+  if [[ -e /etc/systemd/system/hyperqwen.service.d/90-manual-hold.conf ]]; then
+    echo "HyperQwen is manually held; leaving it stopped." >&2
+    exit "$rc"
+  fi
+  if [[ ! $QWEN_WAS_ACTIVE =~ ^(active|activating|reloading)$ ]]; then  # paused/stopped before this job: not ours to revive
+    echo "HyperQwen was ${QWEN_WAS_ACTIVE:-not active} before this job; leaving it stopped." >&2
+    exit "$rc"
+  fi
+  echo 'Starting HyperQwen again…' >&2
+  if systemctl start hyperqwen.service; then
+    for _ in {1..60}; do
+      if curl -fsS --max-time 2 http://127.0.0.1:18020/health >/dev/null 2>&1; then
+        echo 'HyperQwen is ready.' >&2
+        exit "$rc"
+      fi
+      sleep 3
+    done
+  fi
+  echo 'HyperQwen did not become ready; check journalctl -u hyperqwen.service.' >&2
+  (( rc != 0 )) || rc=1
+  exit "$rc"
+}
+QWEN_WAS_ACTIVE=$(systemctl is-active hyperqwen.service || true)  # "active"/"activating" => we restart it afterwards
+trap restore_qwen EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+systemctl stop hyperqwen.service
+[[ $(systemctl show -p ActiveState --value hyperqwen.service) == inactive ]]
+mem=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)
+[[ $mem =~ ^[0-9]+$ ]] && (( mem < 1500 )) || { echo "GPU still in use: $mem MiB; refusing to start $job." >&2; exit 1; }
+echo "HyperQwen stopped; GPU usage: $mem MiB." >&2
+mkout() {  # fresh, service-user-owned folder $1XXXXXXXX under ~/video-output (never reuses an existing one)
+  runuser -u "$VS_GPU_USER" -- python3 -c 'import pathlib,sys,uuid; p=pathlib.Path(sys.argv[2])/(sys.argv[1]+uuid.uuid4().hex[:8]); p.mkdir(); print(p)' "$1" "$home/video-output"
+}
+if [[ $job == video-both ]]; then
+  # Restore then upscale inside this one lock/Qwen-stop; the EXIT trap restarts Qwen once. restored.mp4 stays in its own
+  # folder for the broker to verify (it reads the `Restored:` line) and delete; nothing here overwrites anything.
+  restdir=$(mkout both-)
+  restored=$restdir/restored.mp4
+  rrc=0
+  rout=$(runuser -u "$VS_GPU_USER" -- "${restore_backend[@]}" "$input" -o "$restored" 2>&1 9>&-) || rrc=$?
+  printf '%s\n' "$rout"  # carries the `done: <out> (R of T frames restored, N s)` record for the broker
+  if (( rrc == 0 )) && [[ -s $restored ]]; then
+    printf 'Restored: %s\n' "$restored"
+    upsrc=$restored
+  elif (( rrc == 2 )) && [[ ! -e $restored ]] && tr '\r' '\n' <<<"$rout" | grep -q '^skipped:'; then
+    echo 'Restore skipped (nothing to restore); upscaling the original input.' >&2
+    runuser -u "$VS_GPU_USER" -- rmdir -- "$restdir"
+    upsrc=$input
+  else
+    runuser -u "$VS_GPU_USER" -- rm -rf -- "$restdir"
+    (( rrc != 0 )) || rrc=1
+    echo "Restore failed (exit $rrc); not upscaling." >&2
+    exit "$rrc"
+  fi
+  plan_for "$upsrc"  # same R4a plan on the file actually upscaled
+fi
+as_user() { runuser -u "$VS_GPU_USER" -- "$@" 9>&-; }
+build_engine() {  # $1 model, $2 WxH, $3 cache dir: export -> fp16 -> TensorRT engine (needs the GPU, so inside the lock)
+  local onnx fp16
+  echo "Building TensorRT engine $1 $2 (one-time, a few minutes)…" >&2
+  building=$3
+  as_user rm -rf -- "$3"
+  as_user mkdir -p -- "$3"
+  as_user "$trt/export-onnx" --model-path "$weights/$1.pth" --output-dir "$3" --name model --size "$2"
+  onnx=$(find "$3" -maxdepth 1 -type f -name '*.onnx' ! -name '*_fp16.onnx')  # basename varies by size
+  [[ -n $onnx && $onnx != *$'\n'* ]] || { echo "export-onnx did not leave exactly one onnx in $3" >&2; exit 1; }
+  as_user "$trt/prepare-onnx" "$onnx" --output-dir "$3" --precision fp16 --size "$2"
+  fp16=$(find "$3" -maxdepth 1 -type f -name '*_fp16.onnx')
+  [[ -n $fp16 && $fp16 != *$'\n'* ]] || { echo "prepare-onnx did not leave exactly one fp16 onnx in $3" >&2; exit 1; }
+  as_user "$trt/build-engine" "$fp16" -o "$3/model.engine" --timing-cache "$3/timing.cache"
+  building=
+}
+if [[ $job == video-upscale || $job == video-both ]]; then
+  upsrc=${upsrc:-$input}
+  stem=${upsrc##*/}; stem=${stem%.*}  # in.mp4 -> in_out.mp4, restored.mp4 -> restored_out.mp4
+  output=$(mkout upscale-)
+  work=$(mkout .trtwork-)  # intermediates/result json stay out of $output, which must hold exactly one file
+  cur=$upsrc; cw=$w; ch=$h; n=0
+  for s in $plan; do
+    n=$((n + 1))
+    if [[ $s == 2 ]]; then model=RealESRGAN_x2plus; else model=RealESRGAN_x4plus; fi
+    edir=$engines/$model/${cw}x${ch}
+    if ! as_user test -s "$edir/model.engine"; then  # not `||`: that would disable set -e inside build_engine
+      build_engine "$model" "${cw}x${ch}" "$edir"
+    fi
+    echo "trtvideo pass $n: $model ${cw}x${ch} -> $((cw * s))x$((ch * s))" >&2
+    as_user "$trt/trtvideo" --engine "$edir/model.engine" --input "$cur" --output "$work/pass$n.mp4" \
+      --log-interval 9000 --result-json "$work/pass$n.json"
+    cur=$work/pass$n.mp4; cw=$((cw * s)); ch=$((ch * s))
+  done
+  as_user mv -T -- "$cur" "$output/${stem}_out.mp4"
+  find "$output" -maxdepth 1 -type f -name "*.mp4" -size +0c -print -quit | grep -q . || { echo "No output video produced in $output" >&2; exit 1; }
+  printf 'Output folder: %s\n' "$output"
+else
+  runuser -u "$VS_GPU_USER" -- "${backend[@]}" "$@" 9>&-
+fi

@@ -1,0 +1,17 @@
+# Host-side bridge: lets the unprivileged video-service container (uid 10001, no sudo/docker socket/GPU device) call the
+# root broker. Only that uid can connect (mode 0600 + the broker re-checks SO_PEERCRED). Bind-mount /run/video-service.
+[Unit]
+Description=video-service GPU broker socket
+
+[Socket]
+ListenStream=/run/video-service/broker.sock
+# Names, not numbers: systemd resolves these via NSS. install.sh creates this locked account at fixed uid/gid 10001.
+SocketUser=video-service-sock
+SocketGroup=video-service-sock
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

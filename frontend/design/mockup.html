@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video Service — UI mockup (design review, not application code)</title>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--panel2:#1c232c;--line:#3a4552;--text:#e6edf3;--dim:#a2afbc;--accent:#58a6ff;--ok:#56d364;--warn:#e3b341;--bad:#ff938c;--focus:#ffd479}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+html{scrollbar-color:#3a4552 #0b1016}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+input[type=checkbox]{accent-color:var(--accent);width:20px;height:20px;cursor:pointer;margin:0}
+.hit{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer}
+header{display:flex;align-items:center;gap:10px 14px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+h1{font-size:15px;margin:0;font-weight:600}.sp{flex:1}
+.pill{font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+.pill.on{color:var(--ok);border-color:#1c4429;background:#0d2818}
+main{max-width:1180px;margin:0 auto;padding:20px;display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.card>h2{margin:0;padding:12px 16px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.card>h2 .n{background:var(--panel2);border-radius:6px;padding:1px 8px;color:var(--text);font-size:12px;text-transform:none;letter-spacing:0}
+.body{padding:14px 16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row+.row{margin-top:10px}
+input[type=text],select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:0 11px;min-height:44px;font:inherit;min-width:0}
+input[type=text]{flex:1 1 260px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+button{background:var(--accent);color:#04121f;border:0;border-radius:7px;padding:0 16px;min-height:44px;font:inherit;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line);font-weight:500}
+button.danger{background:transparent;color:var(--bad);border:1px solid #6b2a20}
+button:disabled{opacity:.5;cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border-radius:0;background:transparent;color:var(--dim);font-weight:500}
+.seg button[aria-pressed=true]{background:#132b45;color:#b6dcff}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.chip{font-size:13px;padding:0 14px;min-height:44px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--dim);font-weight:500}
+.chip[aria-pressed=true]{background:#132b45;border-color:#24537d;color:#b6dcff}
+.meta{font-size:12px;color:var(--dim)}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);font-weight:600;background:var(--panel2)}
+tr:last-child td{border-bottom:0}
+tr.stale td{background:#2a1517}
+.file{display:flex;gap:10px;align-items:center}
+.poster{width:36px;height:54px;border-radius:5px;background:linear-gradient(160deg,#2c3a4a,#151b23);border:1px solid var(--line);flex:none;display:grid;place-items:center;font-size:11px;color:var(--dim)}
+.stem{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+.title{font-size:13px}
+.tag{font-size:12px;padding:1px 8px;border-radius:5px;font-weight:600;display:inline-block;white-space:nowrap}
+.t-det{background:#2b1418;color:#ffaaa4;border:1px solid #6b2a30}
+.t-clean{background:#0d2818;color:#7ee391;border:1px solid #1c4429}
+.t-unk{background:#2a2410;color:#ecc14f;border:1px solid #5c4a17}
+.t-stale{background:#2a1517;color:#ffaaa4;border:1px solid #8b3a30}
+.res{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--dim)}.res b{color:var(--text)}
+select.act{min-width:130px}
+.banner{padding:10px 16px;border-top:1px solid var(--line);font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.banner.warn{background:#2a2410;color:#f2cf6b;border-top-color:#5c4a17}
+.confirm{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:var(--panel2);border-top:1px solid var(--line)}
+.mobsel{display:none}
+.jobs{display:grid;gap:10px;padding:14px 16px 18px}
+.job{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:11px 13px}
+.job.f{border-color:#6b2a30}
+.job .top{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.job .top .stem{min-width:0}
+.steps{display:flex;gap:4px;margin:9px 0 6px}
+.steps i{flex:1;height:6px;border-radius:99px;background:#0b1016;border:1px solid var(--line)}
+.steps i.d{background:var(--ok);border-color:var(--ok)}.steps i.c{background:var(--accent);border-color:var(--accent)}.steps i.x{background:var(--bad);border-color:var(--bad)}
+.stage{font-size:12px;color:var(--dim);font-family:ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.badge{font-size:12px;padding:2px 9px;border-radius:99px;font-weight:600;flex:none}
+.b-run{background:#132b45;color:#b6dcff}.b-q{background:#242b34;color:var(--dim)}
+/* job results: outlined + neutral so saturated red/green stays reserved for file detection findings */
+.b-done,.b-fail,.t-job{background:transparent;color:var(--dim);border:1px solid var(--line)}
+.sel-all{display:flex;align-items:center;gap:2px;padding-right:8px;text-transform:none;letter-spacing:0;font-size:12px;color:var(--text);white-space:nowrap}
+#all{outline:2px solid var(--accent);outline-offset:1px;border-radius:3px;background:var(--panel)}
+.chip.ov{border-style:dashed}
+input#p{flex:0 0 160px}
+.ovg{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;padding-left:10px;border-left:1px solid var(--line)}
+.rep{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 16px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.stat .k{font-size:12px;color:var(--dim)}.stat .v{font-size:22px;font-weight:650}
+.good .v{color:var(--ok)}.bad .v{color:var(--bad)}.warnc .v{color:var(--warn)}
+.note{padding:12px 16px;border-top:1px solid var(--line);font-size:13px;color:#b8c4d0}
+code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
+.api{font:11.5px ui-monospace,Menlo,monospace;color:var(--dim);margin-left:auto}
+.state{padding:0 16px 12px;font-size:12px;color:var(--dim)}
+@media(max-width:760px){
+ body{overflow-x:hidden}
+ main{padding:12px}
+ header{padding:10px 12px}
+ thead{display:none}
+ table,tbody{display:block}
+ tr{display:grid;grid-template-columns:44px 1fr auto;gap:6px 6px;padding:10px 8px;border-bottom:1px solid var(--line);align-items:start}
+ tr:last-child{border-bottom:0}
+ td{display:block;border:0;padding:0}
+ td:nth-child(1){grid-area:1/1}
+ td:nth-child(2){grid-area:1/2}
+ td:nth-child(3){grid-area:1/3;text-align:right}
+ td:nth-child(4){grid-area:2/2/3/4}
+ td:nth-child(5){grid-area:3/2/4/4}
+ td:nth-child(6){grid-area:4/2/5/4;padding-top:4px}
+ select.act,.row>select,input[type=text],#p{width:100%;flex:1 1 100%}
+ .mobsel{display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--panel2)}
+ .rep{grid-template-columns:repeat(2,1fr)}
+ .confirm{position:sticky;bottom:0;z-index:4;box-shadow:0 -6px 12px #0008}
+ .confirm button{flex:1 1 100%}
+ .api{margin-left:0;flex-basis:100%}
+}
+@media(prefers-reduced-motion:no-preference){.steps i.c{animation:p 1.6s ease-in-out infinite}@keyframes p{50%{opacity:.5}}}
+</style></head><body>
+<header>
+  <h1>Video Service</h1>
+  <span class="pill on">API ok</span>
+  <span class="pill">Adapter: real · HPPC</span>
+  <span class="pill">Detector: Kukkiri · ready</span>
+  <span class="sp"></span>
+  <span class="pill" title="Proposed Jellyfin lookup; not in API.md yet">Jellyfin: proposed</span>
+</header>
+<main>
+
+<!-- 1 SCAN / SINGLE FILE -->
+<section class="card" aria-labelledby="h1s">
+  <h2 id="h1s">1 · Choose work <span class="n">scan never processes anything</span><span class="api">GET /capabilities · POST /scans · POST /jobs</span></h2>
+  <div class="body">
+    <div class="row">
+      <div class="seg" role="group" aria-label="Mode"><button aria-pressed="true">Scan folder</button><button aria-pressed="false">Single file</button></div>
+    </div>
+    <div class="row">
+      <label class="meta" for="root" style="flex:0 0 auto">Root</label>
+      <select id="root" style="flex:0 0 150px"><option>video</option><option>download</option></select>
+      <label class="meta" for="p" style="flex:0 0 auto">Folder</label>
+      <input id="p" type="text" value="2024-Q4/">
+      <button>Scan</button>
+    </div>
+    <p class="meta" style="margin:10px 0 0">Single-file mode swaps Folder for File and shows an operation select (<code>upscale · restore · both · web</code>) plus Submit; no scan is needed. Operations missing from <code>capabilities.operations</code> are disabled with the reason from <code>disabled_operations</code>. Paths are root id + relative path; the server never accepts absolute paths.</p>
+    <p class="meta" style="margin:6px 0 0">Scan states: <b>queued</b> → <b>running</b> (poll) → <b>completed</b> · <b>failed</b> (limit exceeded; no batch allowed) · <b>interrupted</b> (not retried; offer new scan). Detector off: all rows come back <i>inconclusive</i>, show the capabilities reason.</p>
+  </div>
+</section>
+
+<!-- 2 REPORT -->
+<section class="card" aria-labelledby="h2s">
+  <h2 id="h2s">2 · Report &amp; select <span class="n">7 files · detected 3 · not detected 2 · inconclusive 1 · stale 1</span><span class="api">GET /scans/{id} → POST /batches</span></h2>
+  <div class="tools">
+    <div class="row" role="group" aria-label="Filters" style="gap:8px">
+      <button class="chip" aria-pressed="true">All 7</button>
+      <button class="chip" aria-pressed="false">Detected 3</button>
+      <button class="chip" aria-pressed="false">Not detected 2</button>
+      <button class="chip" aria-pressed="false">Inconclusive 1</button>
+      <button class="chip" aria-pressed="false">Stale 1</button>
+      <span class="meta" title="3+2+1+1 = 7">= 7</span>
+      <span class="ovg" role="group" aria-label="Overlapping filters"><span class="meta">Filters that can overlap (not a partition):</span>
+        <button class="chip ov" aria-pressed="false" title="Overlaps the buckets above">Below 1080p 3</button>
+        <button class="chip ov" aria-pressed="false" title="Overlaps the buckets above">Prior positive 1</button></span>
+    </div>
+    <span class="sp"></span>
+    <span class="meta" aria-live="polite">Selected <b style="color:var(--text)">6</b> of 7 · 5 will run · 1 skip</span>
+    <button class="ghost">Apply suggested</button>
+    <label class="meta" style="display:flex;align-items:center;gap:6px">Set selected to
+      <select aria-label="Bulk action"><option>choose…</option><option>both</option><option>restore</option><option>upscale</option><option>web</option><option>skip</option></select></label>
+  </div>
+  <div class="mobsel"><label class="hit"><input type="checkbox" id="allm" aria-label="Select all files"></label><span class="meta">Select all</span></div>
+  <div class="tbl">
+  <table>
+    <thead><tr>
+      <th style="padding:0"><label class="hit sel-all" title="Select all (6 of 7 selected)" style="min-width:44px"><input type="checkbox" id="all" aria-label="Select all files"><span>Select all</span></label></th>
+      <th>File</th><th>Resolution</th><th>Finding</th><th>Recommendation</th><th>Action</th>
+    </tr></thead>
+    <tbody>
+      <tr><td><label class="hit"><input class="r" type="checkbox" checked aria-label="Select fixture-a.mp4"></label></td>
+        <td><div class="file"><div class="poster" aria-hidden="true">poster</div><div><div class="stem">fixture-a.mp4</div><div class="title">Sample Title Alpha · 2021</div></div></div></td>
+        <td class="res"><b>720p</b><br>1280×720</td>
+        <td><span class="tag t-det">detected 12/32</span></td>
+        <td class="meta"><b style="color:var(--text)">review</b> · suggest restore, then upscale<br>→ <code>fixture-a-U.mp4</code></td>
+        <td><select class="act" aria-label="Action for fixture-a.mp4"><option>both</option><option selected>restore</option><option>upscale</option><option>web</option><option>skip</option></select></td></tr>
+
+      <tr><td><label class="hit"><input class="r" type="checkbox" checked aria-label="Select fixture-b.mp4"></label></td>
+        <td><div class="file"><div class="poster" aria-hidden="true">poster</div><div><div class="stem">fixture-b.mp4</div><div class="title">Sample Title Beta · 2023</div></div></div></td>
+        <td class="res"><b>720p</b><br>1280×720</td>
+        <td><span class="tag t-det">detected 8/32</span></td>
+        <td class="meta"><b style="color:var(--text)">review</b> · suggest restore, then upscale<br>→ <code>fixture-b-U.mp4</code></td>
+        <td><select class="act" aria-label="Action for fixture-b.mp4"><option>both</option><option selected>restore</option><option>upscale</option><option>web</option><option>skip</option></select></td></tr>
+
+      <tr><td><label class="hit"><input class="r" type="checkbox" checked aria-label="Select fixture-c.mkv"></label></td>
+        <td><div class="file"><div class="poster" aria-hidden="true">poster</div><div><div class="stem">fixture-c.mkv</div><div class="title">Sample Title Gamma · 2018</div></div></div></td>
+        <td class="res"><b>1080p</b><br>1920×1080</td>
+        <td><span class="tag t-clean">not detected 0/32</span></td>
+        <td class="meta"><b style="color:var(--text)">review</b> · web: remux +faststart<br>→ <code>fixture-c.mp4</code></td>
+        <td><select class="act" aria-label="Action for fixture-c.mkv"><option>both</option><option>restore</option><option>upscale</option><option selected>web</option><option>skip</option></select></td></tr>
+
+      <tr><td><label class="hit"><input class="r" type="checkbox" checked aria-label="Select fixture-d.mkv"></label></td>
+        <td><div class="file"><div class="poster" aria-hidden="true">?</div><div><div class="stem">fixture-d.mkv</div><div class="title meta">No Jellyfin match · HEVC</div></div></div></td>
+        <td class="res"><b>1080p</b><br>1920×1080</td>
+        <td><span class="tag t-unk">inconclusive 31/32</span></td>
+        <td class="meta"><b style="color:var(--text)">review</b> · web would need video re-encode (<code>video_reencode_required</code>)</td>
+        <td><select class="act" aria-label="Action for fixture-d.mkv"><option>both</option><option>restore</option><option>upscale</option><option selected>web</option><option>skip</option></select></td></tr>
+
+      <tr><td><label class="hit"><input class="r" type="checkbox" checked aria-label="Select fixture-e.mp4"></label></td>
+        <td><div class="file"><div class="poster" aria-hidden="true">poster</div><div><div class="stem">fixture-e.mp4</div><div class="title">Sample Title Epsilon · 2022</div></div></div></td>
+        <td class="res"><b>1080p</b><br>1920×1080</td>
+        <td><span class="tag t-clean">not detected 0/32</span> <span class="tag t-unk">prior positive</span></td>
+        <td class="meta"><b style="color:var(--text)">review</b> · earlier positive, now negative; not proof of restoration</td>
+        <td><select class="act" aria-label="Action for fixture-e.mp4"><option>both</option><option>restore</option><option>upscale</option><option>web</option><option selected>skip</option></select></td></tr>
+
+      <tr class="stale"><td><label class="hit"><input class="r" type="checkbox" aria-label="Select fixture-f.mp4 (stale)"></label></td>
+        <td><div class="file"><div class="poster" aria-hidden="true">poster</div><div><div class="stem">fixture-f.mp4</div><div class="title">Sample Title Zeta · 2020</div></div></div></td>
+        <td class="res"><b>720p</b><br>1280×720</td>
+        <td><span class="tag t-stale">⚠ stale since scan</span></td>
+        <td class="meta">Changed after scan — cannot be queued; re-scan</td>
+        <td><span title="Re-scan is unavailable here: re-scan the whole folder from section 1 or the banner below"><button class="ghost" disabled title="Re-scan is unavailable here: re-scan the whole folder from section 1 or the banner below">Re-scan</button></span></td></tr>
+
+      <tr><td><label class="hit"><input class="r" type="checkbox" checked aria-label="Select fixture-g.mp4"></label></td>
+        <td><div class="file"><div class="poster" aria-hidden="true">poster</div><div><div class="stem">fixture-g.mp4</div><div class="title">Sample Title Eta · 2024</div></div></div></td>
+        <td class="res"><b>4K</b><br>3840×2160</td>
+        <td><span class="tag t-det">detected 20/32</span></td>
+        <td class="meta"><b style="color:var(--text)">review</b> · restore; any downscale to 1080p is FFmpeg-only</td>
+        <td><select class="act" aria-label="Action for fixture-g.mp4"><option>both</option><option selected>restore</option><option>upscale</option><option>web</option><option>skip</option></select></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="state">Sample rows only. <code>both</code> is listed but shown disabled when <code>capabilities.disabled_operations</code> contains it (true today on HPPC). Server <code>recommendation</code> is always <code>review</code>; “suggest” text is the client’s R3 hint and never preselects anything without “Apply suggested”.</div>
+  <div class="banner warn" role="alert">
+    <span>⚠ <b>Batch rejected (409):</b> 1 stale source — <code>fixture-f.mp4</code> changed since the scan. No jobs were created for anyone.</span>
+    <span class="sp"></span>
+    <button class="ghost">Re-scan folder</button>
+    <button class="ghost">Exclude stale &amp; retry</button>
+  </div>
+  <div class="confirm">
+    <button>Confirm batch · 5 jobs · 1 skipped</button>
+    <button class="ghost">Select none</button>
+    <span class="sp"></span>
+    <span class="meta">Nothing runs until confirmed · unselected files stay untouched</span>
+  </div>
+</section>
+
+<!-- 3 PROGRESS -->
+<section class="card" aria-labelledby="h3s">
+  <h2 id="h3s">3 · Progress <span class="n">5 jobs · skipped rows create none</span><span class="api">GET /jobs/{id} polled per job_id</span></h2>
+  <div class="jobs">
+    <div class="job">
+      <div class="top"><span class="stem">fixture-a.mp4</span><span class="badge b-run">running · restore</span></div>
+      <div class="steps" role="progressbar" aria-label="fixture-a.mp4 stage 3 of 7" aria-valuemin="0" aria-valuemax="7" aria-valuenow="3"><i class="d"></i><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i></div>
+      <div class="stage">stage: restore · no percentage in API; stages only</div>
+    </div>
+    <div class="job">
+      <div class="top"><span class="stem">fixture-b.mp4</span><span class="badge b-q">queued</span></div>
+      <div class="steps"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="stage">one worker; waits for the previous job</div>
+    </div>
+    <div class="job">
+      <div class="top"><span class="stem">fixture-c.mkv</span><span class="badge b-done">succeeded</span></div>
+      <div class="steps"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></div>
+      <div class="stage">outcome: remux · published_path: <b style="color:var(--text)">fixture-c.mp4</b></div>
+    </div>
+    <div class="job f">
+      <div class="top"><span class="stem">fixture-d.mkv</span><span class="badge b-fail">failed</span></div>
+      <div class="steps"><i class="d"></i><i class="x"></i></div>
+      <div class="stage" style="color:var(--bad)">stage web_probe · video_reencode_required · NVENC not wired, no CPU fallback, no output</div>
+    </div>
+    <div class="job">
+      <div class="top"><span class="stem">fixture-g.mp4</span><span class="badge b-q">queued</span></div>
+      <div class="steps"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="stage">waiting</div>
+    </div>
+  </div>
+  <div class="state">Also shown: <b>interrupted</b> (service restarted; never auto-retried, offer a fresh submission) and a poll-error banner when the API is unreachable. No cancel control: cancellation is not in the API.</div>
+</section>
+
+<!-- 4 FINAL -->
+<section class="card" aria-labelledby="h4s">
+  <h2 id="h4s">4 · Final report <span class="n">example data · all jobs terminal</span><span class="api">derived from GET /jobs/{id} results</span></h2>
+  <div class="rep">
+    <div class="stat"><div class="k">Jobs</div><div class="v">5</div></div>
+    <div class="stat good"><div class="k">Succeeded</div><div class="v">3</div></div>
+    <div class="stat bad"><div class="k">Failed</div><div class="v">2</div></div>
+    <div class="stat"><div class="k">No job (skipped)</div><div class="v">1</div></div>
+    <div class="stat warnc"><div class="k">Restored (-U)</div><div class="v">2</div></div>
+    <div class="stat"><div class="k">Web remux</div><div class="v">1</div></div>
+    <div class="stat"><div class="k">Stale excluded</div><div class="v">1</div></div>
+    <div class="stat"><div class="k">Elapsed</div><div class="v">38m</div></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th style="padding-left:16px">File</th><th>Result</th><th>Outcome</th><th>Published</th><th>Error</th></tr></thead>
+    <tbody>
+      <tr><td class="stem">fixture-a.mp4</td><td><span class="tag t-job">succeeded</span></td><td>restore</td><td class="stem">fixture-a-U.mp4</td><td class="meta">—</td></tr>
+      <tr><td class="stem">fixture-b.mp4</td><td><span class="tag t-job">failed</span></td><td>restore_skipped</td><td class="meta">none</td><td class="meta">Restoration produced no output</td></tr>
+      <tr><td class="stem">fixture-c.mkv</td><td><span class="tag t-job">succeeded</span></td><td>remux</td><td class="stem">fixture-c.mp4</td><td class="meta">—</td></tr>
+      <tr><td class="stem">fixture-d.mkv</td><td><span class="tag t-job">failed</span></td><td>video_reencode_required</td><td class="meta">none</td><td class="meta">NVENC not wired</td></tr>
+      <tr><td class="stem">fixture-g.mp4</td><td><span class="tag t-job">succeeded</span></td><td>restore</td><td class="stem">fixture-g-U.mp4</td><td class="meta">—</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note">Counts and elapsed time (<code>updated_at − created_at</code>) are computed in the browser. Outputs are written beside originals, never overwritten (<code>output_conflict</code> if the name exists). Only restoration adds <code>-U</code>. “Source unmodified” is a service guarantee, not a per-job measurement, so it is not a stat. CSV/JSON export would be client-side only (optional).</div>
+</section>
+
+</main>
+<script>/* design-preview only: header + mobile select-all, indeterminate state */
+(function(){var r=[].slice.call(document.querySelectorAll('input.r:not(:disabled)')),a=[document.getElementById('all'),document.getElementById('allm')];
+function s(){var n=r.filter(function(x){return x.checked}).length;a.forEach(function(c){c.checked=n==r.length;c.indeterminate=n>0&&n<r.length})}
+a.forEach(function(c){c.onchange=function(){r.forEach(function(x){x.checked=c.checked});s()}});r.forEach(function(x){x.onchange=s});s()})();
+</script>
+</body></html>
